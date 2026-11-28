@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cattus Engine документация</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header>
+  <div class="wrap header-row">
+    <div>
+      <h1>Cattus Engine</h1>
+      <p class="tagline">Документация моего движка</p>
+    </div>
+    <div class="retro-badge">Best viewed in 800x600</div>
+  </div>
+</header>
+
+<div class="wrap layout">
+
+  <nav class="sidebar win-panel">
+    <div class="win-title">Содержание</div>
+    <ul>
+      <li><a href="#quickstart">Начало работы</a></li>
+      <li><a href="#app">App</a></li>
+      <li><a href="#scenes">Сцены</a></li>
+      <li><a href="#objects">Игровые объекты</a></li>
+      <li><a href="#components">Компоненты</a></li>
+      <li><a href="#input">InputManager</a></li>
+      <li><a href="#render">RenderManager</a></li>
+      <li><a href="#time">TimeManager</a></li>
+      <li><a href="#objects-manager">GameObjectManager</a></li>
+      <li><a href="#systems">Системы</a></li>
+      <li><a href="#factories">Фабрики</a></li>
+      <li><a href="#cache">Кэши</a></li>
+      <li><a href="#tips">Советы и типовые ошибки</a></li>
+      <li><a href="#example">Полный пример</a></li>
+    </ul>
+    <div class="sidebar-footer">
+      Посетителей: <span class="counter">0001337</span>
+    </div>
+  </nav>
+
+  <main>
+
+    <section id="quickstart" class="win-panel">
+      <div class="win-title">Начало работы</div>
+      <div class="pad">
+        <p>Вся поверхность движка импортируется одной строчкой.</p>
+        <pre><code>from Engine import *</code></pre>
+        <p>Дальше создаёшь сцену, регистрируешь её и запускаешь.</p>
+        <pre><code>from Engine import *
+
+class MenuScene(BaseScene):
+    def draw(self, renderer):
+        renderer.fill((30, 30, 40))
+
+app = App(name="Моя игра", width=800, height=600)
+app.sceneManager.init(MenuScene(), "menuScene")
+app.sceneManager.go("menuScene")   # обязательно войти в сцену
+app.run()</code></pre>
+        <p>Если <code>go()</code> не вызван, при старте покажется сцена
+        <code>NoSceneError_cattusEngine</code>, а в консоль упадёт подсказка с примером
+        нужной строчки. Игра не крашится, просто висит заглушка.</p>
+      </div>
+    </section>
+
+    <section id="app" class="win-panel">
+      <div class="win-title">App</div>
+      <div class="pad">
+        <p><code>App(name="Cattus App", width=800, height=600, icon=None)</code> это
+        точка входа. В конструкторе создаются все менеджеры, в
+        <code>run()</code> крутится главный цикл.</p>
+        <table>
+          <tr><th>Атрибут / метод</th><th>Что это</th></tr>
+          <tr><td><code>app.run()</code></td><td>запуск цикла: события, update, draw, flip</td></tr>
+          <tr><td><code>app.end()</code></td><td>мягкая остановка цикла, вызывается из своих сцен</td></tr>
+          <tr><td><code>app.width, app.height</code></td><td>размер окна</td></tr>
+          <tr><td><code>app.sceneManager</code></td><td>менеджер сцен, см. <a href="#scenes">Сцены</a></td></tr>
+          <tr><td><code>app.input</code></td><td><a href="#input">InputManager</a></td></tr>
+          <tr><td><code>app.renderer</code></td><td><a href="#render">RenderManager</a></td></tr>
+          <tr><td><code>app.time</code></td><td><a href="#time">TimeManager</a></td></tr>
+          <tr><td><code>app.cache</code></td><td><a href="#cache">CacheManager</a></td></tr>
+          <tr><td><code>app.sprite_cache</code></td><td>LRU-кэш поверхностей, 96 МБ по умолчанию</td></tr>
+        </table>
+        <p>Кадр в <code>run()</code> работает так: тикает время, читаются события pygame,
+        если поймали QUIT цикл рвётся, события и update уходят в текущую сцену, затем
+        экран заливается чёрным, рисуется сцена и делается flip. Рисовать до
+        <code>run()</code> бессмысленно, окно ещё не создано к этому моменту внутри
+        рендера.</p>
+      </div>
+    </section>
+
+    <section id="scenes" class="win-panel">
+      <div class="win-title">Сцены</div>
+      <div class="pad">
+        <p>Своя сцена наследуется от <code>BaseScene</code>. У сцены из коробки есть
+        <code>self.app</code> и <code>self.objectManager</code>, движок вешает их сам при
+        регистрации.</p>
+        <table>
+          <tr><th>Метод</th><th>Когда зовётся</th><th>Что тут делать</th></tr>
+          <tr><td><code>on_init()</code></td><td>один раз при <code>init()</code></td><td>статичный UI, который живёт всегда</td></tr>
+          <tr><td><code>on_enter()</code></td><td>каждый вход в сцену</td><td>сброс состояния, спавн объектов</td></tr>
+          <tr><td><code>on_exit()</code></td><td>выход из сцены</td><td>обычно <code>self.objectManager.objects.clear()</code></td></tr>
+          <tr><td><code>handle_events(events)</code></td><td>каждый кадр до update</td><td>сырые события pygame: ввод текста, колесо мыши</td></tr>
+          <tr><td><code>update(dt)</code></td><td>каждый кадр</td><td>логика, читать <code>self.app.input</code></td></tr>
+          <tr><td><code>draw(renderer)</code></td><td>каждый кадр после update</td><td>отрисовка, flip звать не надо</td></tr>
+        </table>
+        <p>Базовые <code>update()</code> и <code>draw()</code> сами вызывают
+        объектный менеджер, поэтому при переопределении первым делом звони
+        <code>super().update(dt)</code>, иначе объекты встанут.</p>
+
+        <h3>SceneManager</h3>
+        <table>
+          <tr><th>Метод</th><th>Описание</th></tr>
+          <tr><td><code>init(scene, "имя")</code></td><td>регистрация сцены, создаёт ей свой GameObjectManager и зовёт <code>on_init()</code></td></tr>
+          <tr><td><code>go("имя")</code></td><td>ставит сцену в очередь на переход</td></tr>
+          <tr><td><code>get("имя")</code></td><td>достаёт сцену по имени</td></tr>
+        </table>
+        <p><code>go()</code> не переключает сцену сразу. Переход применяется в конце
+        кадра, после <code>update()</code>: старая сцена получает
+        <code>on_exit()</code>, новая получает <code>on_enter()</code>. Благодаря этому
+        можно менять сцену прямо из обработчика клика, ничего не сломается.</p>
+        <p>Имена сцен, у которых нет регистрации, просто игнорируются с принтом в
+        консоль, ошибку это не роняет.</p>
+        <div class="note"><b>Ловушка:</b> во время <code>on_init()</code> первой сцены
+        остальные ещё не зарегистрированы. Обращаться к другим сценам можно только в
+        <code>on_enter()</code> или после проверки вида
+        <code>if "gameScene" in app.sceneManager.scenes</code>.</div>
+      </div>
+    </section>
+
+    <section id="objects" class="win-panel">
+      <div class="win-title">Игровые объекты</div>
+      <div class="pad">
+        <p><code>GameObject</code> это контейнер компонентов. Вручную его почти не
+        создают, типовой путь это <code>objectManager.new(...)</code> со списком
+        компонентов.</p>
+        <pre><code>player = self.objectManager.new(
+    Position(100, 100),
+    Velocity(0, 0),
+    CollisionBox(0, 0, 32, 32),
+    Sprite(w=32, h=32, color=(80, 160, 255)),
+    Layer(1),
+)</code></pre>
+        <table>
+          <tr><th>Метод</th><th>Действие</th></tr>
+          <tr><td><code>obj.get(Компонент)</code></td><td>достать компонент, если его нет вернёт <code>None</code></td></tr>
+          <tr><td><code>obj.has(A, B, ...)</code></td><td><code>True</code> если есть все перечисленные компоненты</td></tr>
+          <tr><td><code>obj.add(Компонент())</code></td><td>добавить компонент, возвращает сам объект, можно чейнить</td></tr>
+          <tr><td><code>obj.remove(Компонент)</code></td><td>снять компонент</td></tr>
+          <tr><td><code>obj.on() / obj.off()</code></td><td>включение и выключение, выключенный не апдейтится и не рисуется</td></tr>
+          <tr><td><code>obj.destroy()</code></td><td>помечает <code>alive=False</code>, системы такой объект пропускают</td></tr>
+        </table>
+        <p>Компоненты с полем <code>owner</code> (Sprite, Text, CollisionBox) при добавлении
+        автоматически получают ссылку на объект. Именно поэтому у них работают
+        свойства <code>x</code> и <code>y</code>.</p>
+      </div>
+    </section>
+
+    <section id="components" class="win-panel">
+      <div class="win-title">Компоненты</div>
+      <div class="pad">
+        <p>Все компоненты это dataclass, поля задаются при создании.</p>
+        <table>
+          <tr><th>Компонент</th><th>Поля</th><th>Зачем нужен</th></tr>
+          <tr><td><code>Position(x, y)</code></td><td><code>x, y</code></td><td>позиция объекта, нужна почти всегда</td></tr>
+          <tr><td><code>Velocity(dx, dy)</code></td><td><code>dx, dy</code></td><td>скорость, MovementSystem применяет её к Position</td></tr>
+          <tr><td><code>Layer(layer)</code></td><td><code>layer</code></td><td>слой отрисовки, чем больше тем выше</td></tr>
+          <tr><td><code>Sprite(...)</code></td><td><code>path, ox, oy, w, h, color, alpha, angle</code></td><td>картинка из файла или цветной прямоугольник</td></tr>
+          <tr><td><code>Text(...)</code></td><td><code>text, ox, oy, size, color, static</code></td><td>текст, <code>static</code> включает кэш рендера</td></tr>
+          <tr><td><code>CollisionBox(ox, oy, w, h)</code></td><td><code>ox, oy, w, h</code></td><td>прямоугольник для кликов и коллизий</td></tr>
+          <tr><td><code>MouseInteractable()</code></td><td><code>hovered, pressed, clicked</code></td><td>флаги мыши, события летят в Callbacks</td></tr>
+          <tr><td><code>Callbacks()</code></td><td><code>handlers</code></td><td>подписки на события: <code>.on(event, fn)</code> и <code>.fire(event)</code></td></tr>
+          <tr><td><code>Collider()</code></td><td><code>collision</code></td><td>сюда ColliderSystem пишет список пересечений</td></tr>
+          <tr><td><code>Name("Kot")</code></td><td>строка</td><td>метка объекта, подкласс <code>str</code></td></tr>
+        </table>
+
+        <h3>Sprite, два режима</h3>
+        <pre><code># цветной прямоугольник, если path не указан
+Sprite(w=50, h=20, color=(255, 120, 0), alpha=180)
+
+# картинка из файла
+# color тонирует (умножается на пиксели), w и h масштабируют, angle вращает
+Sprite(path="cat.png", w=64, h=64, angle=45)</code></pre>
+        <p><code>ox, oy</code> это смещение от <code>Position</code> объекта. По умолчанию
+        спрайт рисуется от левого верхнего угла позиции.</p>
+
+        <h3>CollisionBox</h3>
+        <p>Сам не хранит абсолютные координаты, считает их из <code>Position</code>
+        владельца плюс <code>ox, oy</code>. Свойства <code>left, right, top, bottom</code>
+        дают края прямоугольника. Методы:</p>
+        <pre><code>box.collidepoint((mx, my))   # точка внутри бокса
+box.intersects(other_box)    # пересечение двух боксов</code></pre>
+
+        <h3>Text и static</h3>
+        <p>При <code>static=True</code> отрендеренная поверхность ложится в кэш по ключу
+        размер плюс цвет плюс текст. Заголовки и подписи кнопок так разгружают кадр.
+        Если текст меняется часто, каждый новый вариант создаёт новую запись кэша,
+        поэтому для динамического текста static держи выключенным.</p>
+
+        <h3>Callbacks</h3>
+        <p>Событий немного, все про мышь: <code>on_click</code>, <code>on_press</code>,
+        <code>on_release</code>, <code>on_hover_enter</code>, <code>on_hover_exit</code>.
+        Первым аргументом в хендлер приходит объект владелец.</p>
+        <pre><code>btn = self.objectManager.new(
+    Position(300, 200),
+    CollisionBox(0, 0, 200, 50),
+    MouseInteractable(), Callbacks(),
+    Sprite(w=200, h=50, color=(60, 120, 200)),
+    Text(text="Играть", ox=60, oy=12, size=22),
+)
+cb = btn.get(Callbacks)
+cb.on("on_click", lambda obj: self.start_game())
+cb.on("on_hover_enter", lambda o: setattr(o.get(Sprite), "color", (255, 255, 255)))
+cb.on("on_hover_exit",  lambda o: setattr(o.get(Sprite), "color", (60, 120, 200)))</code></pre>
+        <p>Без <code>CollisionBox</code> мышь по объекту не попадёт, система считает
+        хитбоксы именно по нему. <code>Callbacks.fire(event)</code> можно дёргать и
+        руками, подписки свои не запрещены, например <code>cb.on("shoot", fn)</code> и
+        <code>cb.fire("shoot")</code>.</p>
+
+        <h3>Name</h3>
+        <p><code>Name</code> это подкласс <code>str</code>, поэтому сравнивается со
+        строкой напрямую:</p>
+        <pre><code>obj.add(Name("Enemy"))
+obj.get(Name) == "Enemy"   # True</code></pre>
+      </div>
+    </section>
+
+    <section id="input" class="win-panel">
+      <div class="win-title">InputManager</div>
+      <div class="pad">
+        <p>Доступ через <code>self.app.input</code>. Клавиши называются так же, как их
+        отдаёт <code>pygame.key.name()</code>: <code>"w"</code>, <code>"space"</code>,
+        <code>"escape"</code>, <code>"up"</code>, латиницей и в нижнем регистре.</p>
+        <table>
+          <tr><th>Метод</th><th>Истина когда</th></tr>
+          <tr><td><code>key_down(name)</code></td><td>клавиша удерживается</td></tr>
+          <tr><td><code>key_pressed(name)</code></td><td>нажата в этом кадре</td></tr>
+          <tr><td><code>key_released(name)</code></td><td>отпущена в этом кадре</td></tr>
+          <tr><td><code>mouse_down(btn)</code></td><td>кнопка удерживается</td></tr>
+          <tr><td><code>mouse_pressed(btn)</code></td><td>нажата в этом кадре</td></tr>
+          <tr><td><code>mouse_released(btn)</code></td><td>отпущена в этом кадре</td></tr>
+          <tr><td><code>mouse_pos</code></td><td>кортеж (x, y) курсора, обновляется на MOUSEMOTION</td></tr>
+        </table>
+        <p>Кнопки мыши: 1 это ЛКМ, 2 это СКМ, 3 это ПКМ.</p>
+        <p>Метод <code>keycode(name)</code> превращает имя клавиши в её код pygame,
+        результат кэшируется в <code>CacheManager</code> под группой
+        <code>InputKeycode</code>. Нужен редко, обычно хватает строковых проверок.</p>
+        <pre><code>def update(self, dt):
+    inp = self.app.input
+    if inp.key_down("d"):
+        self.player.get(Position).x += 300 * dt   # плавное движение
+    if inp.key_pressed("escape"):                  # сработает один раз на нажатие
+        self.app.sceneManager.go("menuScene")</code></pre>
+      </div>
+    </section>
+
+    <section id="render" class="win-panel">
+      <div class="win-title">RenderManager</div>
+      <div class="pad">
+        <p>В <code>draw()</code> сцены рендер приходит аргументом, вне её доступен как
+        <code>self.app.renderer</code>.</p>
+        <table>
+          <tr><th>Метод</th><th>Описание</th></tr>
+          <tr><td><code>fill(color)</code></td><td>заливка всего экрана, звать первой строкой draw</td></tr>
+          <tr><td><code>draw_rect(rect, color, width=0)</code></td><td>прямоугольник, width больше нуля даёт рамку</td></tr>
+          <tr><td><code>draw_image(path, pos)</code></td><td>картинка по пути, кэшируется в группе RenderImage</td></tr>
+          <tr><td><code>draw_sprite(sprite, pos)</code></td><td>отрисовка компонента Sprite</td></tr>
+          <tr><td><code>draw_text(text, x, y, size, color, alpha)</code></td><td>текст, рендерится каждый кадр</td></tr>
+          <tr><td><code>draw_text_static(text, x, y, size, color, alpha)</code></td><td>текст с кэшем поверхности</td></tr>
+        </table>
+        <p>Для <code>draw_rect</code> подходит любой объект с полями
+        <code>x, y, w, h</code>, так что можно передавать свой класс или даже
+        <code>CollisionBox</code>. Шрифты движок кэширует по размеру в группе
+        <code>RenderFonts</code>, а отрендеренный static текст в группе поверхностей,
+        так что одинаковый статичный текст почти бесплатен.</p>
+        <p><code>flip()</code> зовёт главный цикл, в своих сценах его вызывать не нужно.</p>
+      </div>
+    </section>
+
+    <section id="time" class="win-panel">
+      <div class="win-title">TimeManager</div>
+      <div class="pad">
+        <p>Доступ через <code>self.app.time</code>. Целевой FPS 60, <code>dt</code> в
+        секундах.</p>
+        <table>
+          <tr><th>Поле / метод</th><th>Описание</th></tr>
+          <tr><td><code>time.dt</code></td><td>время кадра в секундах, с учётом timescale и паузы</td></tr>
+          <tr><td><code>time.elapsed</code></td><td>симуляционное время с запуска</td></tr>
+          <tr><td><code>time.frame</code></td><td>номер кадра</td></tr>
+          <tr><td><code>time.timescale</code></td><td>множитель скорости, 0.5 это слоу-мо, 2 это ускорение</td></tr>
+          <tr><td><code>time.pause() / resume()</code></td><td>пауза: dt становится 0, кадры идут дальше</td></tr>
+          <tr><td><code>time.paused</code></td><td>флаг паузы</td></tr>
+          <tr><td><code>time.get_fps()</code></td><td>реальный FPS из pygame-часов</td></tr>
+        </table>
+        <p>В <code>tick()</code> сырой дельта-тайм зажимается сверху параметром
+        <code>max_dt=0.1</code>. Смысл защиты: после лага в полсекунды объекты не
+        прыгают через полэкрана, движение просто слегка догоняет реальное время.</p>
+        <pre><code># слоу-мо на 2 секунды
+self.app.time.timescale = 0.3
+self.slowmo = 2.0
+
+def update(self, dt):
+    super().update(dt)
+    if self.slowmo > 0:
+        self.slowmo -= dt
+        if self.slowmo <= 0:
+            self.app.time.timescale = 1.0</code></pre>
+      </div>
+    </section>
+
+    <section id="objects-manager" class="win-panel">
+      <div class="win-title">GameObjectManager</div>
+      <div class="pad">
+        <p>Доступ через <code>self.objectManager</code> внутри сцены. У каждой сцены
+        свой экземпляр, объекты из одной сцены в другой не видны.</p>
+        <table>
+          <tr><th>Метод / поле</th><th>Описание</th></tr>
+          <tr><td><code>new(*components)</code></td><td>создать объект из компонентов</td></tr>
+          <tr><td><code>find(Position, Health)</code></td><td>живые и включённые объекты с набором компонентов</td></tr>
+          <tr><td><code>add_system(system)</code></td><td>добавить свою систему в очередь апдейта</td></tr>
+          <tr><td><code>objects</code></td><td>список объектов, чистится в on_exit</td></tr>
+        </table>
+        <p><code>find()</code> фильтрует по <code>alive</code> и <code>enable</code>,
+        уничтоженные и выключенные в результат не попадают.</p>
+        <pre><code>for e in self.objectManager.find(Position, Health):
+    e.get(Health).hp -= dmg</code></pre>
+      </div>
+    </section>
+
+    <section id="systems" class="win-panel">
+      <div class="win-title">Системы</div>
+      <div class="pad">
+        <p>Встроенные системы подключаются сами при создании сцены.</p>
+        <table>
+          <tr><th>Система</th><th>Работает с</th><th>Что делает</th></tr>
+          <tr><td><code>MovementSystem</code></td><td>Position, Velocity</td><td>сдвигает Position на Velocity каждый кадр</td></tr>
+          <tr><td><code>RenderSystem</code></td><td>Sprite или Text, Layer, Position</td><td>рисует объекты, сортируя по слоям</td></tr>
+          <tr><td><code>MouseInteractableSystem</code></td><td>CollisionBox, MouseInteractable, Callbacks</td><td>считает hover и клики, рассылает события</td></tr>
+          <tr><td><code>ColliderSystem</code></td><td>CollisionBox, Collider</td><td>ищет пересечения боксов и пишет их в <code>Collider.collision</code></td></tr>
+        </table>
+        <p>Своя система это класс с методом <code>update(dt)</code>, при желании ещё
+        <code>draw(renderer)</code>. Добавляется через
+        <code>self.objectManager.add_system(MySystem())</code>.</p>
+      </div>
+    </section>
+
+    <section id="factories" class="win-panel">
+      <div class="win-title">Фабрики</div>
+      <div class="pad">
+        <p>Готовые конструкторы частых объектов, живут в <code>Engine.factories</code>.</p>
+        <pre><code>from Engine.factories import *
+
+# кнопка: размер берётся из переданного Sprite
+make_button(self.objectManager, 100, 100, "Пуск",
+            lambda obj: print("клик"),
+            Sprite(w=200, h=60, color=(60, 160, 90)))
+
+# подпись, static внутри уже включён
+make_label(self.objectManager, 100, 20, "Счёт: 0")
+
+# панель-подложка из спрайта
+make_panel(self.objectManager, 50, 50, Sprite(w=300, h=200, color=(40, 40, 60)))</code></pre>
+        <p>У <code>make_button</code> есть параметры <code>size</code> (шрифт) и
+        <code>text_color</code>. Текст кнопки получает смещение ox=10, oy=10, если нужно
+        центрировать, правь Text уже после создания.</p>
+      </div>
+    </section>
+
+    <section id="cache" class="win-panel">
+      <div class="win-title">Кэши</div>
+      <div class="pad">
+        <h3>CacheManager</h3>
+        <p>Простой двухуровневый словарь: группа и ключ внутри группы.</p>
+        <pre><code>value = self.app.cache.get("myGroup", "some_key")
+if value is None:
+    value = self.app.cache.set("myGroup", "some_key", expensive_compute())</code></pre>
+        <p>Движок сам держит там группы <code>InputKeycode</code> (коды клавиш),
+        шрифты и static-поверхности рендера. Свои группы для тяжёлых расчётов или
+        картинок приветствуются.</p>
+
+        <h3>SurfaceCache</h3>
+        <p>LRU-кэш pygame-поверхностей с бюджетом памяти, доступен как
+        <code>app.sprite_cache</code>. При переполнении выбрасывает самые старые
+        записи, поверхность крупнее всего бюджета в кэш не попадает вовсе, чтобы не
+        выселить всё остальное.</p>
+        <pre><code>self.app.sprite_cache.get(key)       # достать, None если нет
+self.app.sprite_cache.put(key, surf) # положить
+self.app.sprite_cache.stats()        # словарь: entries, mb, budget_mb</code></pre>
+      </div>
+    </section>
+
+    <section id="tips" class="win-panel">
+      <div class="win-title">Советы и типовые ошибки</div>
+      <div class="pad">
+        <ul>
+          <li><b>Забыл go().</b> Увидишь экран NoSceneError и подсказку в консоли.
+          Добавь <code>app.sceneManager.go("...")</code> перед <code>app.run()</code>.</li>
+          <li><b>update() без super().update(dt).</b> Объекты перестают двигаться,
+          клики и коллизии умирают. Первая строка переопределённого update всегда
+          <code>super().update(dt)</code>.</li>
+          <li><b>on_exit без очистки.</b> Объекты прошлой сцены копятся и ловят клики
+          поверх новой. В on_exit: <code>self.objectManager.objects.clear()</code>.</li>
+          <li><b>static-текст, который меняется.</b> Каждое новое значение пишется в
+          кэш отдельной поверхностью. Для динамического текста static=False.</li>
+          <li><b>Нет Position.</b> У Sprite, Text и CollisionBox нет своих координат,
+          они читают Position владельца. Без него будет AttributeError.</li>
+          <li><b>Обращение к чужой сцене из on_init.</b> При старте зарегистрирована
+          только первая сцена, KeyError почти гарантирован. Ссылки бери в on_enter или
+          проверяй наличие имени в <code>sceneManager.scenes</code>.</li>
+          <li><b>Слои.</b> Объект с большим Layer рисуется выше и первым ловит мышь,
+          при наложении UI это важно.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="example" class="win-panel">
+      <div class="win-title">Полный пример: счётчик кликов</div>
+      <div class="pad">
+        <pre><code>from Engine import *
+
+class CounterScene(BaseScene):
+    def on_init(self):
+        self.count = 0
+        self.label = None
+
+    def on_enter(self):
+        self.objectManager.objects.clear()
+        self.label = self.objectManager.new(
+            Position(340, 150),
+            Text(text="0", size=40),
+            Layer(2),
+        )
+        btn = self.objectManager.new(
+            Position(300, 260),
+            CollisionBox(0, 0, 200, 60),
+            MouseInteractable(), Callbacks(),
+            Sprite(w=200, h=60, color=(70, 150, 100)),
+            Text(text="Кликни", ox=55, oy=15, size=24),
+            Layer(1),
+        )
+        btn.get(Callbacks).on("on_click", self._on_click)
+
+    def _on_click(self, obj):
+        self.count += 1
+        self.label.get(Text).text = str(self.count)
+
+    def update(self, dt):
+        super().update(dt)
+        if self.app.input.key_pressed("r"):
+            self.count = 0
+            self.label.get(Text).text = "0"
+
+    def draw(self, renderer):
+        renderer.fill((32, 34, 44))
+        self.objectManager.draw()
+
+app = App(name="Counter Demo", width=800, height=600)
+app.sceneManager.init(CounterScene(), "counter")
+app.sceneManager.go("counter")
+app.run()</code></pre>
+      </div>
+    </section>
+
+    <p class="under-construction">[ UNDER CONSTRUCTION &middot; раздел «Звук» появится позже ]</p>
+
+  </main>
+</div>
+
+<footer>
+  <div class="wrap">Cattus Engine Docs</div>
+</footer>
+
+</body>
+</html>
